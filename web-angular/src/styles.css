@@ -1,0 +1,30 @@
+:root { --bg:#04201c; --bg2:#072f29; --ink:#f3ecd8; --muted:#9db4ab; --gold:#e6bd63; --line:rgba(230,189,99,.2); --card:rgba(255,255,255,.05); }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:'Bricolage Grotesque',system-ui,sans-serif; line-height:1.5; }
+header, nav, main { max-width:720px; margin:0 auto; padding:0 16px; }
+header { display:flex; justify-content:space-between; align-items:center; padding-top:16px; }
+a { color:var(--ink); text-decoration:none; }
+.brand { font-size:28px; font-weight:700; color:var(--gold); }
+.brand span { font-size:16px; color:var(--muted); }
+nav { display:flex; gap:4px; overflow-x:auto; padding-block:12px; }
+nav a { padding:8px 14px; border-radius:99px; color:var(--muted); }
+nav a.on { background:rgba(230,189,99,.15); color:var(--gold); }
+main { padding-bottom:48px; }
+ul { list-style:none; padding:0; }
+button, .btn { font:inherit; cursor:pointer; background:transparent; color:var(--gold); border:1px solid var(--line); border-radius:12px; padding:8px 14px; margin:4px 4px 4px 0; display:inline-block; }
+:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin:0 0 10px; }
+button.card { width:100%; color:var(--ink); margin:0 0 8px; }
+.card.on { border-color:var(--gold); color:var(--gold); }
+.row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.hero { border:1px solid var(--line); border-radius:24px; padding:22px; margin-bottom:16px; background:linear-gradient(135deg,#0b4a3f,var(--bg2)); }
+.hero .row { font-size:30px; }
+.count { font-size:44px; font-weight:300; font-variant-numeric:tabular-nums; margin:8px 0; }
+.muted { color:var(--muted); }
+.warn { color:var(--gold); }
+.ar { font-family:'Amiri','Noto Naskh Arabic',serif; font-size:26px; line-height:2; }
+.ar-s { color:var(--gold); font-size:20px; }
+h2 { font-size:16px; color:var(--gold); margin:0 0 4px; }
+input { font:inherit; width:100%; margin:4px 0 12px; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+.dial { width:240px; height:240px; border:2px solid var(--line); border-radius:50%; display:grid; place-items:center; margin:16px 0; }
+.needle { font-size:90px; color:var(--gold); }
