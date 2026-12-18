@@ -2755,57 +2755,120 @@ function hookTafsir() {
    Phase 5.5 — Qibla + Horaires detailles
 ===================================================================== */
 
-/* Coordonnees de La Mecque */
+/* qibla-core:start */
 const KAABA = { lat: 21.4225, lng: 39.8262 };
 
-let qiblaActive = false;
-let qiblaDeviceHeading = null;
-
-/* Calcule l angle de la Qibla depuis une position donnee */
+/* Angle de la Qibla depuis le nord (calcul local, utilisé aussi hors ligne) */
 function calcQiblaAngle(lat, lng) {
   const toRad = d => d * Math.PI / 180;
-  const toDeg = r => r * 180 / Math.PI;
+  const phiK = toRad(KAABA.lat), phi = toRad(lat), dl = toRad(KAABA.lng - lng);
+  const y = Math.sin(dl);
+  const x = Math.cos(phi) * Math.tan(phiK) - Math.sin(phi) * Math.cos(dl);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
 
-  const phiK = toRad(KAABA.lat);
-  const lambdaK = toRad(KAABA.lng);
-  const phi = toRad(lat);
-  const lambda = toRad(lng);
+function qiblaDistanceKm(lat, lng) {
+  const toRad = d => d * Math.PI / 180;
+  const h = Math.sin(toRad(KAABA.lat - lat) / 2) ** 2 +
+    Math.cos(toRad(lat)) * Math.cos(toRad(KAABA.lat)) * Math.sin(toRad(KAABA.lng - lng) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
 
-  const deltaLambda = lambdaK - lambda;
-  const y = Math.sin(deltaLambda);
-  const x = Math.cos(phi) * Math.tan(phiK) - Math.sin(phi) * Math.cos(deltaLambda);
+/* Écart signé entre -180 et 180 (positif = tourner à droite) */
+function shortestTurn(from, to) {
+  return ((to - from) % 360 + 540) % 360 - 180;
+}
 
-  let bearing = toDeg(Math.atan2(y, x));
-  return (bearing + 360) % 360;
+/* Cap réel de l'appareil, ou null si le capteur ne donne pas le nord */
+function headingFromEvent(e, screenAngle) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute === true && e.alpha != null) h = 360 - e.alpha;
+  if (h === null || isNaN(h)) return null;
+  return (h + (screenAngle || 0) + 360) % 360;
+}
+/* qibla-core:end */
+
+let qiblaActive = false;
+let qiblaAngle = null;
+let qiblaKey = '';
+let qiblaShown = 0;       // rotation cumulée : évite le tour complet entre 359° et 0°
+let qiblaHasHeading = false;
+let qiblaAligned = false;
+
+const qEl = id => document.getElementById(id);
+
+/* Coordonnées : GPS enregistré, ou géocodage de la ville choisie.
+   (Aladhan timingsByCity renvoie des coordonnées factices : inutilisables ici.) */
+async function qiblaCoords() {
+  const l = state.loc;
+  if (!l) return null;
+  if (l.lat != null && l.lng != null) return { lat: +l.lat, lng: +l.lng };
+  const j = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' +
+    encodeURIComponent(l.city) + (/^[A-Z]{2}$/.test(l.country) ? '&countryCode=' + l.country : ''), { retries: 1 });
+  const r = j.results && j.results[0];
+  return r ? { lat: r.latitude, lng: r.longitude } : null;
+}
+
+/* Place la flèche et la Kaaba sur le cadran */
+function drawQibla() {
+  const compass = qEl('qiblaCompass'), needle = qEl('qiblaNeedle'), kaaba = qEl('qiblaKaaba');
+  if (!compass || qiblaAngle === null) return;
+  compass.style.transform = 'rotate(' + (-qiblaShown) + 'deg)';
+  if (needle) needle.style.transform = 'translate(-50%, -50%) rotate(' + qiblaAngle + 'deg)';
+  if (kaaba) {
+    const r = qiblaAngle * Math.PI / 180;
+    kaaba.style.left = (50 + 41 * Math.sin(r)) + '%';
+    kaaba.style.top = (50 - 41 * Math.cos(r)) + '%';
+    kaaba.style.transform = 'translate(-50%, -50%) rotate(' + qiblaShown + 'deg)';
+  }
+}
+
+function setQiblaAngle(angle, sourceLabel) {
+  qiblaAngle = angle;
+  qEl('qiblaAngle').textContent = Math.round(angle);
+  qEl('qiblaSource').textContent = sourceLabel;
+  drawQibla();
+}
+
+/* Affiche la direction dès l'ouverture de la vue : calcul local, puis API Aladhan */
+async function updateQibla() {
+  let c = null;
+  try { c = await qiblaCoords(); } catch (e) { console.warn('[Qibla]', e.message); }
+  if (!c) {
+    qEl('qiblaDesc').textContent = 'Choisis ta position (ville ou GPS) pour afficher la direction.';
+    return;
+  }
+  const key = c.lat.toFixed(3) + ',' + c.lng.toFixed(3);
+  if (key === qiblaKey) return;
+  qEl('qiblaDistance').textContent = Math.round(qiblaDistanceKm(c.lat, c.lng)).toLocaleString('fr-FR') + ' km jusqu’à la Kaaba';
+  setQiblaAngle(calcQiblaAngle(c.lat, c.lng), 'Calcul sur l’appareil');
+  if (!qiblaActive) qEl('qiblaDesc').textContent = 'Angle depuis le nord. Active la boussole pour te laisser guider.';
+  try {
+    const j = await getJSON('https://api.aladhan.com/v1/qibla/' + c.lat + '/' + c.lng, { retries: 1 });
+    setQiblaAngle(j.data.direction, 'Direction fournie par l’API Aladhan');
+    qiblaKey = key;
+  } catch (e) {
+    console.warn('[Qibla] API indisponible', e.message);
+  }
 }
 
 /* Active la boussole */
 async function enableQibla() {
-  if (!state.loc) {
-    toast('Choisis d abord ta position dans les reglages.');
+  await updateQibla();
+  if (qiblaAngle === null) {
+    toast('Choisis d’abord ta position dans les réglages.');
     return;
   }
-
-  const lat = state.loc.lat;
-  const lng = state.loc.lng;
-
-  if (!lat || !lng) {
-    toast('Position GPS necessaire pour la Qibla.');
+  const D = window.DeviceOrientationEvent;
+  if (!D) {
+    qEl('qiblaDesc').textContent = 'Pas de boussole sur cet appareil : utilise l’angle affiché depuis le nord.';
     return;
   }
-
-  // Calculer l angle
-  const angle = calcQiblaAngle(lat, lng);
-  const angleEl = document.getElementById('qiblaAngle');
-  if (angleEl) angleEl.textContent = Math.round(angle);
-
-  // Demander la permission DeviceOrientation (iOS)
-  if (typeof DeviceOrientationEvent !== 'undefined' &&
-      typeof DeviceOrientationEvent.requestPermission === 'function') {
+  if (typeof D.requestPermission === 'function') {
     try {
-      const perm = await DeviceOrientationEvent.requestPermission();
-      if (perm !== 'granted') {
-        toast('Permission refusee. Active la boussole dans les reglages.');
+      if (await D.requestPermission() !== 'granted') {
+        toast('Autorisation refusée pour la boussole.');
         return;
       }
     } catch (e) {
@@ -2813,63 +2876,34 @@ async function enableQibla() {
       return;
     }
   }
-
-  // Brancher l ecouteur
   if (!qiblaActive) {
     window.addEventListener('deviceorientationabsolute', onQiblaOrientation, true);
     window.addEventListener('deviceorientation', onQiblaOrientation, true);
     qiblaActive = true;
   }
-
-  const desc = document.getElementById('qiblaDesc');
-  if (desc) desc.textContent = 'Tourne lentement ton appareil jusqu a ce qu il soit aligne avec la Kaaba.';
-
-  // Fallback si pas de capteur : afficher seulement l angle fixe
-  const isMobile = /Mobi|Android/i.test(navigator.userAgent);
-  if (!isMobile) {
-    if (desc) desc.textContent = 'Sur desktop, seul l angle (calcule) est affiche. Utilise un mobile pour la boussole active.';
-  }
+  qEl('qiblaDesc').textContent = 'Recherche du capteur… pose le téléphone à plat.';
+  setTimeout(() => {
+    if (!qiblaHasHeading) qEl('qiblaDesc').textContent =
+      'Aucun capteur détecté : utilise l’angle affiché, mesuré depuis le nord.';
+  }, 3000);
 }
 
 function onQiblaOrientation(event) {
-  let heading = event.webkitCompassHeading || (360 - event.alpha);
+  const screenAngle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  const heading = headingFromEvent(event, screenAngle);
+  if (heading === null || qiblaAngle === null) return;
+  qiblaHasHeading = true;
+  qiblaShown += shortestTurn(qiblaShown, heading);
+  drawQibla();
 
-  if (heading == null || isNaN(heading)) return;
-
-  qiblaDeviceHeading = heading;
-
-  const compass = document.getElementById('qiblaCompass');
-  const needle = document.getElementById('qiblaNeedle');
-  if (!needle) return;
-
-  // Calculer la position a afficher
-  const angle = parseFloat(document.getElementById('qiblaAngle').textContent) || 0;
-
-  // Faire tourner la boussole selon l orientation de l appareil
-  if (compass) {
-    compass.style.transform = 'rotate(' + (-heading) + 'deg)';
-    // Le cadran tourne avec l appareil, l aiguille reste fixe vers la Qibla
-  }
-
-  // Faire tourner l aiguille vers la Qibla relative
-  const needleRotation = angle - heading;
-  if (needle) {
-    needle.style.transform = 'translate(-50%, -50%) rotate(' + needleRotation + 'deg)';
-  }
-
-  // Indicateur d alignement (si l ecart est faible)
-  const diff = Math.abs(((angle - heading + 540) % 360) - 180);
-  const isAligned = diff < 10;
-
-  if (compass) compass.classList.toggle('aligned', isAligned);
-
-  // Vibration a l alignement
-  if (isAligned && !onQiblaOrientation._lastAligned) {
-    vibrate([30, 50, 30]);
-    onQiblaOrientation._lastAligned = true;
-  } else if (!isAligned) {
-    onQiblaOrientation._lastAligned = false;
-  }
+  const turn = shortestTurn(heading, qiblaAngle);
+  const aligned = Math.abs(turn) < 5;
+  qEl('qiblaCompass').classList.toggle('aligned', aligned);
+  const text = aligned ? 'Tu fais face à la Qibla.'
+    : 'Tourne à ' + (turn > 0 ? 'droite' : 'gauche') + ' de ' + Math.round(Math.abs(turn)) + '°';
+  if (qEl('qiblaDesc').textContent !== text) qEl('qiblaDesc').textContent = text;
+  if (aligned && !qiblaAligned) vibrate([30, 50, 30]);
+  qiblaAligned = aligned;
 }
 
 /* Charge les horaires detailles (Imsak, dernier tiers, etc.) */
@@ -2930,110 +2964,52 @@ function hookQibla() {
   const observer = new MutationObserver(() => {
     const view = document.getElementById('view-qibla');
     if (view && view.classList.contains('active')) {
+      updateQibla();
       loadDetailedTimes();
     }
   });
 
   const views = document.querySelectorAll('.view');
   views.forEach(v => observer.observe(v, { attributes: true, attributeFilter: ['class'] }));
+  if (document.getElementById('view-qibla')?.classList.contains('active')) updateQibla();
 }
 
 
 
 /* =====================================================================
-   Phase 5.6 — Douas quotidiennes (API fitrahive/dua-dhikr)
+   Phase 5.6 — Douas quotidiennes (fichier local data/douas.json, hors ligne)
 ===================================================================== */
 
-// Cache des douas
-let douasCache = null;
-let douasCategories = null;
 let douasCurrentCategory = 'all';
 let douasAll = [];
+const douasCounts = {};   // récitations faites pendant la session
 
-// API endpoints
-const DOUAS_API = 'https://dua-dhikr.vercel.app';
-
-// Charger les catégories
-async function loadDouasCategories() {
-  if (douasCategories) return douasCategories;
-  try {
-    const res = await fetch(DOUAS_API + '/categories', {
-      headers: { 'Accept-Language': 'fr' }
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    douasCategories = Array.isArray(data) ? data : (data.data || []);
-    return douasCategories;
-  } catch (e) {
-    console.warn('[Douas] Categories error:', e.message);
-    return [];
-  }
-}
-
-// Charger toutes les douas d'une catégorie
-async function loadDouasByCategory(slug) {
-  try {
-    const url = DOUAS_API + '/categories/' + encodeURIComponent(slug);
-    const res = await fetch(url, {
-      headers: { 'Accept-Language': 'fr' }
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    const list = Array.isArray(data) ? data : (data.data || data.duas || []);
-    // Normaliser les champs
-    return list.map(d => ({
-      id: d.id || Math.random().toString(36).slice(2),
-      title: d.title || d.name || '',
-      arabic: d.arabic || d.arab || '',
-      latin: d.latin || d.transliteration || '',
-      translation: d.translation || d.fr || d.meaning || '',
-      notes: d.notes || d.note || '',
-      fawaid: d.fawaid || d.benefits || d.virtues || '',
-      source: d.source || d.reference || d.hadith || '',
-      category: d.category || slug
-    }));
-  } catch (e) {
-    console.warn('[Douas] Load category error:', e.message);
-    return [];
-  }
-}
-
-// Charger TOUTES les douas (toutes catégories)
 async function loadAllDouas() {
-  if (douasAll.length > 0) return douasAll;
-  
-  const cats = await loadDouasCategories();
-  const promises = cats.slice(0, 20).map(c => loadDouasByCategory(c.slug || c.id));
-  const results = await Promise.allSettled(promises);
-  
-  const all = [];
-  results.forEach(r => {
-    if (r.status === 'fulfilled') all.push(...r.value);
-  });
-  
-  // Dédupliquer par id
-  const seen = new Set();
-  douasAll = all.filter(d => {
-    if (seen.has(d.id)) return false;
-    seen.add(d.id);
-    return true;
-  });
-  
-  console.log('[Douas] Chargé', douasAll.length, 'douas');
+  if (douasAll.length) return douasAll;
+  const res = await fetch('data/douas.json');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  douasAll = await res.json();
   return douasAll;
+}
+
+const douaNorm = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '');
+
+function douaCountLabel(d) {
+  const n = douasCounts[d.id] || 0;
+  return n >= d.count ? 'Terminé (' + d.count + '/' + d.count + ')' : 'Réciter ' + n + '/' + d.count;
 }
 
 // Afficher une doua
 function douaHTML(d) {
-  return '<article class="doua-card">' +
+  return '<article class="doua-card" data-id="' + esc(d.id) + '">' +
     '<h3 class="doua-title">' + esc(d.title) + '</h3>' +
-    (d.arabic ? '<p class="doua-ar" lang="ar" dir="rtl">' + esc(d.arabic) + '</p>' : '') +
+    '<p class="doua-ar" lang="ar" dir="rtl">' + esc(d.arabic) + '</p>' +
     (d.latin ? '<p class="doua-latin">' + esc(d.latin) + '</p>' : '') +
-    (d.translation ? '<p class="doua-translation">' + esc(d.translation) + '</p>' : '') +
-    (d.notes ? '<p class="doua-notes">' + esc(d.notes) + '</p>' : '') +
-    (d.fawaid ? '<p class="doua-fawaid"><b>Bienfaits :</b> ' + esc(d.fawaid) + '</p>' : '') +
-    (d.source ? '<p class="doua-source"><b>Source :</b> ' + esc(d.source) + '</p>' : '') +
-    '<button class="doua-copy" data-copy="' + esc((d.arabic || '') + ' | ' + (d.translation || '')) + '" aria-label="Copier">' +
+    '<p class="doua-translation">' + esc(d.translation) + '</p>' +
+    (d.count > 1 ? '<button type="button" class="doua-count' + ((douasCounts[d.id] || 0) >= d.count ? ' done' : '') +
+      '" data-count="' + esc(d.id) + '">' + douaCountLabel(d) + '</button>' : '') +
+    '<p class="doua-source"><b>Source :</b> ' + esc(d.source) + '</p>' +
+    '<button class="doua-copy" data-copy="' + esc(d.arabic + '\n' + d.translation + '\n(' + d.source + ')') + '" aria-label="Copier">' +
     '<svg class="ic"><use href="#i-copy"/></svg>' +
     '</button>' +
     '</article>';
@@ -3046,81 +3022,49 @@ function renderDouas() {
   if (!container) return;
 
   let list = douasAll;
-  
-  // Filtre par catégorie
-  if (douasCurrentCategory !== 'all') {
-    list = list.filter(d => d.category === douasCurrentCategory);
-  }
-  
-  // Filtre par recherche
-  const searchInput = document.getElementById('douasSearch');
-  const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
-  if (q) {
-    list = list.filter(d =>
-      d.title.toLowerCase().includes(q) ||
-      d.translation.toLowerCase().includes(q) ||
-      d.arabic.includes(q)
-    );
-  }
-  
-  if (list.length === 0) {
-    container.innerHTML = '';
-    if (noEl) noEl.hidden = false;
-    return;
-  }
-  
-  if (noEl) noEl.hidden = true;
+  if (douasCurrentCategory !== 'all') list = list.filter(d => d.category === douasCurrentCategory);
+  const q = douaNorm(document.getElementById('douasSearch')?.value.trim() || '');
+  if (q) list = list.filter(d => douaNorm([d.title, d.translation, d.latin, d.arabic, d.category].join(' ')).includes(q));
+
+  if (noEl) noEl.hidden = list.length > 0;
   container.innerHTML = list.map(douaHTML).join('');
 }
 
 // Ajouter les filtres de catégorie
-async function renderDouasFilters() {
+function renderDouasFilters() {
   const el = document.getElementById('douasFilters');
   if (!el) return;
-  
-  const cats = await loadDouasCategories();
-  
-  // Calculer le nombre par catégorie
-  const counts = {};
-  douasAll.forEach(d => {
-    counts[d.category] = (counts[d.category] || 0) + 1;
-  });
-  
-  let html = '<button class="doua-filter' + (douasCurrentCategory === 'all' ? ' active' : '') + '" data-category="all">Toutes <span class="count">' + douasAll.length + '</span></button>';
-  
-  cats.forEach(c => {
-    const slug = c.slug || c.id;
-    const name = c.name || c.title || slug;
-    const count = counts[slug] || 0;
-    const on = douasCurrentCategory === slug;
-    html += '<button class="doua-filter' + (on ? ' active' : '') + '" data-category="' + esc(slug) + '">' + esc(name) + ' <span class="count">' + count + '</span></button>';
-  });
-  
-  el.innerHTML = html;
+  const counts = new Map();
+  douasAll.forEach(d => counts.set(d.category, (counts.get(d.category) || 0) + 1));
+  const chip = (slug, name, n) => '<button class="doua-filter' + (douasCurrentCategory === slug ? ' active' : '') +
+    '" data-category="' + esc(slug) + '">' + esc(name) + ' <span class="count">' + n + '</span></button>';
+  el.innerHTML = chip('all', 'Toutes', douasAll.length) +
+    [...counts].map(([c, n]) => chip(c, c, n)).join('');
 }
 
 // Initialiser
 async function initDouas() {
   const container = document.getElementById('douasList');
   if (!container) return;
-  
-  // Charger toutes les douas
-  await loadAllDouas();
-  
-  // Afficher les filtres
-  await renderDouasFilters();
-  
-  // Afficher les douas
+
+  try {
+    await loadAllDouas();
+  } catch (e) {
+    console.warn('[Douas]', e.message);
+    container.innerHTML = '<p class="empty">Impossible de charger les douas. Vérifie ta connexion, puis rouvre cet onglet.</p>';
+    delete document.getElementById('view-douas').dataset.loaded;
+    return;
+  }
+
+  renderDouasFilters();
   renderDouas();
-  
-  // Hook recherche
+
   const searchInput = document.getElementById('douasSearch');
   if (searchInput && !searchInput.dataset.hooked) {
     searchInput.dataset.hooked = '1';
     searchInput.addEventListener('input', renderDouas);
   }
-  
-  // Hook filtres
+
   const filters = document.getElementById('douasFilters');
   if (filters && !filters.dataset.hooked) {
     filters.dataset.hooked = '1';
@@ -3135,26 +3079,38 @@ async function initDouas() {
       vibrate([10]);
     });
   }
-  
-  // Hook bouton aléatoire
+
+  // Doua au hasard : on l'affiche en entier plutôt qu'un extrait
   const randBtn = document.getElementById('douasRandomBtn');
   if (randBtn && !randBtn.dataset.hooked) {
     randBtn.dataset.hooked = '1';
     randBtn.addEventListener('click', () => {
-      if (douasAll.length === 0) return;
-      const random = douasAll[Math.floor(Math.random() * douasAll.length)];
-      // Faire défiler vers la doua
-      const cards = container.querySelectorAll('.doua-card');
-      // Afficher un toast avec la doua
-      toast(random.title + ' : ' + random.translation.slice(0, 60) + '...', 5000);
+      if (!douasAll.length) return;
+      const pick = douasAll[Math.floor(Math.random() * douasAll.length)];
+      douasCurrentCategory = 'all';
+      if (searchInput) searchInput.value = '';
+      renderDouasFilters();
+      renderDouas();
+      const card = container.querySelector('[data-id="' + pick.id + '"]');
+      card?.classList.add('picked');
+      card?.scrollIntoView({ block: 'center' });
       vibrate([10, 30, 10]);
     });
   }
-  
-  // Hook copie
+
   if (!container.dataset.hooked) {
     container.dataset.hooked = '1';
     container.addEventListener('click', async e => {
+      const counter = e.target.closest('[data-count]');
+      if (counter) {
+        const d = douasAll.find(x => x.id === counter.dataset.count);
+        const n = douasCounts[d.id] || 0;
+        douasCounts[d.id] = n >= d.count ? 0 : n + 1;   // un appui après la fin recommence
+        counter.textContent = douaCountLabel(d);
+        counter.classList.toggle('done', douasCounts[d.id] >= d.count);
+        vibrate(douasCounts[d.id] === d.count ? [40, 60, 40] : [10]);
+        return;
+      }
       const btn = e.target.closest('[data-copy]');
       if (!btn) return;
       try {

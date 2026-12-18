@@ -273,6 +273,8 @@
       </div>
     </div>
     <div class="qibla-stage">
+      <div class="qibla-wrap">
+      <span class="qibla-mark" aria-hidden="true"></span>
       <div class="qibla-compass" id="qiblaCompass">
         <div class="qibla-dial">
           <div class="qibla-dial-n">N</div>
@@ -281,16 +283,19 @@
           <div class="qibla-dial-o">O</div>
         </div>
         <div class="qibla-needle" id="qiblaNeedle">
-          <svg viewBox="0 0 24 24"><path d="M12 2 L16 12 L12 22 L8 12 Z" fill="#e6bd63"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M12 2 L15 12 L9 12 Z" fill="#e6bd63"/><path d="M9 12 L15 12 L12 22 Z" fill="#e6bd63" opacity=".25"/></svg>
         </div>
         <div class="qibla-kaaba" id="qiblaKaaba">
           <svg viewBox="0 0 40 40"><rect x="8" y="12" width="24" height="20" rx="2" fill="#0a0a0a"/><rect x="8" y="12" width="24" height="4" fill="#e6bd63"/><rect x="17" y="22" width="6" height="10" fill="#1a1a1a"/></svg>
         </div>
       </div>
+      </div>
       <div class="qibla-info">
         <div class="qibla-angle"><b id="qiblaAngle">--</b><span>°</span></div>
-        <p class="qibla-desc" id="qiblaDesc">Active le capteur d'orientation de ton appareil</p>
+        <p class="qibla-desc" id="qiblaDesc" role="status">Active le capteur d'orientation de ton appareil</p>
+        <p class="qibla-meta" id="qiblaDistance"></p>
         <button class="btn primary" id="qiblaEnable"><svg class="ic"><use href="#i-compass"/></svg>Activer la boussole</button>
+        <p class="qibla-meta" id="qiblaSource"></p>
       </div>
       <div class="qibla-times">
         <h2>Horaires détaillés</h2>
@@ -298,7 +303,7 @@
           <div class="qibla-time"><span class="qt-label">Imsak</span><b class="qt-val" id="qtImsak">--:--</b></div>
           <div class="qibla-time"><span class="qt-label">Dernier tiers</span><b class="qt-val" id="qtLastThird">--:--</b></div>
           <div class="qibla-time"><span class="qt-label">Milieu de nuit</span><b class="qt-val" id="qtMidnight">--:--</b></div>
-          <div class="qibla-time"><span class="qt-label">Fin de nuit</span><b class="qt-val" id="qtLastNight">--:--</b></div>
+          <div class="qibla-time"><span class="qt-label">Premier tiers</span><b class="qt-val" id="qtLastNight">--:--</b></div>
         </div>
       </div>
     </div>

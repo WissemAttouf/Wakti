@@ -1,6 +1,6 @@
 /* Wakti Service Worker v6 */
 
-const VERSION = 'wakti-v25';
+const VERSION = 'wakti-v26';
 const SHELL_CACHE = VERSION + '-shell';
 const IMG_CACHE = VERSION + '-img';
 const API_CACHE = VERSION + '-api';
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   '/index.html',
   '/css/style.css',
   '/js/app.js',
+  '/data/douas.json',
   '/manifest.webmanifest',
   '/img/icons/icon-192.png',
   '/img/icons/icon-512.png'
@@ -41,6 +42,12 @@ self.addEventListener('fetch', event => {
 
   // Ne PAS toucher aux Google Fonts (le navigateur s'en occupe)
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return;
+
+  // Données locales (douas) : réseau d'abord, cache hors ligne
+  if (url.origin === self.location.origin && url.pathname.startsWith('/data/')) {
+    event.respondWith(networkFirst(req, SHELL_CACHE));
+    return;
+  }
 
   // Images locales
   if (url.pathname.startsWith('/img/')) {

@@ -4677,3 +4677,15 @@ body {
   text-align: center;
   padding: 20px 0;
 }
+
+/* Qibla : repère fixe et informations */
+.qibla-wrap { position: relative; width: min(100%, 400px); margin: 0 auto; padding-top: 18px; }
+.qibla-wrap .qibla-compass { width: 100%; }
+.qibla-mark { position: absolute; top: 0; left: 50%; transform: translateX(-50%); border: 9px solid transparent; border-top: 16px solid var(--mint); border-bottom: 0; }
+.qibla-meta { color: var(--muted); font-size: .85rem; }
+/* Douas : compteur de répétitions et doua tirée au hasard */
+.doua-count { font: inherit; font-weight: 700; min-height: 44px; padding: 8px 20px; margin-bottom: 8px; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); cursor: pointer; font-variant-numeric: tabular-nums; }
+.doua-count:active { transform: scale(.97); }
+.doua-count.done { border-color: var(--mint); color: var(--mint); }
+.doua-card.picked { border-color: var(--gold); box-shadow: 0 0 0 3px var(--hl); }
+@media (prefers-reduced-motion: reduce) { .qibla-compass, .qibla-needle { transition: none; } }
