@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sons référencés par leur nom depuis Dart : interdire au « resource shrinker » de les supprimer. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/adhan_fajr,@raw/adhan_maghrib,@raw/adhan_standard" />
