@@ -1,14 +1,12 @@
-# Wakti (Flutter)
+# Wakti (Android, Flutter)
 
-Horaires de prière, **rappel N min avant**, **adhan à l'heure exacte**, **Qibla via l'API Aladhan**, douas hors ligne, Coran, compte Supabase, FCM.
+L'application affiche le site https://wakti-ashen.vercel.app (mêmes fonctions, même design) et ajoute les **alarmes natives** : rappel N minutes avant chaque prière et **adhan à l'heure exacte**, même application fermée.
 
-## Alertes
-- Programmées localement (`flutter_local_notifications`, alarmes exactes) : fonctionnent hors ligne et après redémarrage. Fenêtre glissante de ~2 mois, recalculée à chaque ouverture.
-- FCM (`firebase_messaging`) : activé dès que `android/app/google-services.json` est présent (sujet `wakti-all`, jeton enregistré dans `wakti_fcm_tokens`). Messages *data* attendus : `{type: adhan|reminder, prayer: Fajr|Dhuhr|Asr|Maghrib|Isha}`.
-
-## Supabase
-Appliquer `../supabase/wakti_fcm_tokens.sql` (RLS : chaque utilisateur ne voit que ses jetons). Clé **publique** uniquement dans l'APK.
+- La position, la méthode et l'école choisies dans le site sont lues par l'application : les alarmes suivent les horaires affichés.
+- Bouton cloche : réglage du rappel, des prières concernées, test de l'adhan.
+- Internet nécessaire pour charger le site ; les alarmes déjà programmées (~2 mois) sonnent hors ligne.
+- Connexion Google indisponible dans l'application (refusée par Google dans une WebView).
+- FCM : actif seulement si `android/app/google-services.json` est présent.
 
 ## Build
-`SUPABASE_URL=... SUPABASE_ANON_KEY=... ./scripts/build_apk.sh`
-La signature release utilise `android/key.properties` + `android/wakti-release.jks` (non versionnés : à sauvegarder !).
+`flutter test && flutter build apk --release` — signature : `android/key.properties` et `android/wakti-release.jks` (non versionnés, à sauvegarder).

@@ -13,12 +13,6 @@ class Settings {
   set adhanOn(bool v) => _p.setBool('adhanOn', v);
   int get reminderMinutes => _p.getInt('reminderMinutes') ?? 5;
   set reminderMinutes(int v) => _p.setInt('reminderMinutes', v);
-  /// Méthode de calcul Aladhan (0 = auto/omis).
-  int get method => _p.getInt('method') ?? 3;
-  set method(int v) => _p.setInt('method', v);
-  int get school => _p.getInt('school') ?? 0;
-  set school(int v) => _p.setInt('school', v);
-
   Set<Prayer> get enabled {
     final l = _p.getStringList('enabled');
     if (l == null) return Prayer.values.where((p) => p.isPrayer).toSet();
@@ -26,22 +20,7 @@ class Settings {
   }
   set enabled(Set<Prayer> v) => _p.setStringList('enabled', v.map((e) => e.name).toList());
 
-  double? get lat => _p.getDouble('lat');
-  double? get lng => _p.getDouble('lng');
-  void setLocation(double lat, double lng) {
-    _p.setDouble('lat', lat);
-    _p.setDouble('lng', lng);
-  }
+  /// Derniers réglages lus dans le site, pour reprogrammer sans attendre la page.
+  String? get siteConfig => _p.getString('siteConfig');
+  set siteConfig(String? v) => v == null ? _p.remove('siteConfig') : _p.setString('siteConfig', v);
 }
-
-const calcMethods = <int, String>{
-  3: 'Ligue islamique mondiale',
-  2: 'ISNA (Amérique du Nord)',
-  4: 'Umm al-Qura (La Mecque)',
-  5: 'Égypte',
-  1: 'Karachi',
-  12: 'UOIF (France)',
-  18: 'Tunisie',
-  21: 'Maroc',
-  19: 'Algérie',
-};
